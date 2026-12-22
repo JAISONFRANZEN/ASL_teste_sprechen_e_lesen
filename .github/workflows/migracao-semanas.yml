@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Comparar origens e modelo
+      - name: Extrair coletor CTA e resumos
         shell: python
         run: |
           import re, json, urllib.request, pathlib
@@ -19,23 +19,19 @@ jobs:
               req=urllib.request.Request(u,headers={'User-Agent':'Mozilla/5.0'})
               with urllib.request.urlopen(req,timeout=30) as r: return r.read().decode('utf-8','ignore')
           def embedded(h):
-              i=h.find('HTML=')
-              j=h.find('"',i)
-              s,_=json.JSONDecoder().raw_decode(h[j:])
-              return s
-          docs={}
-          for n in (1,2,3): docs[f'antiga{n}']=embedded(fetch(f'https://matheusscharf.com/revisao-daslw-semana-{n}'))
-          for n in (4,5): docs[f'modelo{n}']=pathlib.Path(f'scanner-semana-{n}.html').read_text()
-          marks=['WhatsApp','Seu nome','webhook.smart','docs.google','entry.','dataLayer','GTM-','Quero entrar','pay.hotmart','alemaosemlacunas','matheusscharf','capa-revisao','localStorage','scanner-semana','Revisão Semana','interesse','formId']
-          for name,h in docs.items():
-              print('\n==',name,len(h),re.search(r'<title>(.*?)</title>',h).group(1) if '<title>' in h else '')
-              print('counts',{m:h.count(m) for m in marks})
-              print('emojis',len(re.findall(r'[\U0001F300-\U0001FAFF\u2600-\u27BF]',h)),sorted(set(re.findall(r'[\U0001F300-\U0001FAFF\u2600-\u27BF]',h)))[:20])
-              print('datas',sorted(set(re.findall(r'2026-\d\d-\d\d',h))))
-              for m in ('WhatsApp','dataLayer','pay.hotmart','webhook.smart','docs.google'):
-                  i=h.find(m)
-                  if i>=0: print('CTX',m,repr(h[max(0,i-350):i+550]))
-              i=h.find('Buchstabensalat')
-              print('HELPERS',repr(h[max(0,i-1600):i+120]))
-              for mm in re.finditer(r'[,;]([A-Za-z_$][\w$]{0,3})=(\d)[,;]',h):
-                  print('NUMCFG',repr(h[max(0,mm.start()-160):mm.start()+260]))
+              j=h.find('"',h.find('HTML='))
+              return json.JSONDecoder().raw_decode(h[j:])[0]
+          for n in (1,2,3):
+              h=embedded(fetch(f'https://matheusscharf.com/revisao-daslw-semana-{n}'))
+              print('ANTIGA',n,len(h),'datas',sorted(set(re.findall(r'2026-\d\d-\d\d',h))),'emojis',len(re.findall(r'[\U0001F300-\U0001FAFF]',h)))
+              print(' ids',len(re.findall(r'id:"s[ab]',h)),'titulos',re.findall(r'title:"([^"]{2,60})"',h)[:20])
+              print(' urls',sorted(set(x for x in re.findall(r'https://[^"\' )]+',h) if any(k in x for k in ('matheus','alemao','hotmart','capa','youtube'))))[:15])
+              i=h.find('matheusscharf')
+              if i>=0: print(' matheusctx',repr(h[max(0,i-200):i+200]))
+          for n in (5,4):
+              h=pathlib.Path(f'scanner-semana-{n}.html').read_text()
+              print('\nMODELO',n,len(h))
+              for m in ('entry.','webhook.smart','docs.google','1bYfIVPH','interesse','WhatsApp','Seu nome','pay.hotmart','Quero'):
+                  for mm in list(re.finditer(re.escape(m),h))[:4]:
+                      print('CTX',m,repr(h[max(0,mm.start()-300):mm.start()+500]))
+              print('urls',sorted(set(x for x in re.findall(r'https://[^"\' )]+',h) if any(k in x for k in ('alemao','hotmart','capa'))))[:15])
