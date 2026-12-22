@@ -11,21 +11,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Diagnosticar origens
+      - name: Comparar origens e modelo
         shell: python
         run: |
-          import re, urllib.request
-          urls=[f'https://matheusscharf.com/revisao-daslw-semana-{n}' for n in (1,2,3)]+['https://alemaosemlacunas.com.br/revisao-daslw-semana-4','https://alemaosemlacunas.com.br/revisao-daslw-semana-5']
-          for u in urls:
+          import re, json, urllib.request, pathlib
+          def fetch(u):
               req=urllib.request.Request(u,headers={'User-Agent':'Mozilla/5.0'})
-              try:
-                  with urllib.request.urlopen(req,timeout=30) as r:
-                      h=r.read().decode('utf-8','ignore'); print('\n==',u,r.status,len(h),r.geturl())
-              except Exception as e:
-                  print('\n==',u,'ERRO',e); continue
-              found=sorted(set(re.findall(r'https?://[^\s"\'<>\\]+',h)))
-              for x in found:
-                  if any(k in x.lower() for k in ('scanner','semana','github','raw','html')): print('URL',x[:300])
-              for m in ('scanner-semana','raw.githubusercontent','Buchstabensalat','webhook.smart','1bYfIVPH','entry.','fetch(','srcdoc','iframe'):
+              with urllib.request.urlopen(req,timeout=30) as r: return r.read().decode('utf-8','ignore')
+          def embedded(h):
+              i=h.find('HTML=')
+              j=h.find('"',i)
+              s,_=json.JSONDecoder().raw_decode(h[j:])
+              return s
+          docs={}
+          for n in (1,2,3): docs[f'antiga{n}']=embedded(fetch(f'https://matheusscharf.com/revisao-daslw-semana-{n}'))
+          for n in (4,5): docs[f'modelo{n}']=pathlib.Path(f'scanner-semana-{n}.html').read_text()
+          marks=['WhatsApp','Seu nome','webhook.smart','docs.google','entry.','dataLayer','GTM-','Quero entrar','pay.hotmart','alemaosemlacunas','matheusscharf','capa-revisao','localStorage','scanner-semana','Revisão Semana','interesse','formId']
+          for name,h in docs.items():
+              print('\n==',name,len(h),re.search(r'<title>(.*?)</title>',h).group(1) if '<title>' in h else '')
+              print('counts',{m:h.count(m) for m in marks})
+              print('emojis',len(re.findall(r'[\U0001F300-\U0001FAFF\u2600-\u27BF]',h)),sorted(set(re.findall(r'[\U0001F300-\U0001FAFF\u2600-\u27BF]',h)))[:20])
+              print('datas',sorted(set(re.findall(r'2026-\d\d-\d\d',h))))
+              for m in ('WhatsApp','dataLayer','pay.hotmart','webhook.smart','docs.google'):
                   i=h.find(m)
-                  if i>=0: print('MARK',m,repr(h[max(0,i-250):i+450]))
+                  if i>=0: print('CTX',m,repr(h[max(0,i-350):i+550]))
+              i=h.find('Buchstabensalat')
+              print('HELPERS',repr(h[max(0,i-1600):i+120]))
+              for mm in re.finditer(r'[,;]([A-Za-z_$][\w$]{0,3})=(\d)[,;]',h):
+                  print('NUMCFG',repr(h[max(0,mm.start()-160):mm.start()+260]))
