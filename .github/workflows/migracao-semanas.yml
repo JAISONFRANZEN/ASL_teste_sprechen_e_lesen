@@ -23,9 +23,11 @@ jobs:
               return json.JSONDecoder().raw_decode(h[j:])[0]
           modelo=pathlib.Path('scanner-semana-5.html').read_text()
           form_url=re.search(r'https://docs\.google\.com/forms/d/e/[^\"]+/formResponse',modelo).group(0)
-          entries=re.search(r'\[(75109568[0-9,]*)\]',modelo).group(1).split(',')
+          i0=modelo.find('75109568')
+          entries=re.findall(r'\d{6,}',modelo[i0:i0+600])[:18]
           keys=['nome','email','whatsapp','semana','modo','nota_geral_pct','acertos','total','eixo_prova_pragmatica_pct','eixo_artigos_pct','eixo_verbos_pct','eixo_sintaxe_pct','eixo_wortschatz_pct','lacuna_principal','diagnostico','dias_revisar','itens_errados','producao']
           print('ENTRIES',len(entries),entries)
+          assert len(entries)==18
           wi=modelo.rfind('<script>',0,modelo.find('webhook.smart'))
           webhook=modelo[wi:modelo.find('</script>',wi)+9]
           mapa=json.dumps(dict(zip(keys,entries)))
@@ -37,7 +39,7 @@ jobs:
               wh=webhook.replace('Semana 5',f'Semana {n}').replace('scanner-semana-5',f'scanner-semana-{n}')
               h=h.replace('</body>',coletor+wh+'</body>',1)
               pathlib.Path(f'scanner-semana-{n}.html').write_text(h)
-              print('GERADO',n,len(h),'webhook',h.count('webhook.smart'),'form',h.count('formResponse'),'cta',h.count('gravacoes-desafio'),'emojis',len(re.findall(r'[\U0001F000-\U0001FAFF]',h)),'interesse',f'Alemão Sem Lacunas - Revisão Semana {n}' in h,'entry_semana',('entry.'+entries[3]) in h)
+              print('GERADO',n,len(h),'webhook',h.count('webhook.smart'),'form',h.count('formResponse'),'cta',h.count('gravacoes-desafio'),'emojis',len(re.findall(r'[\U0001F000-\U0001FAFF]',h)),'interesse',f'Alemão Sem Lacunas - Revisão Semana {n}' in h)
       - name: Commitar arquivos gerados
         run: |
           git config user.name "Migração Muse"
