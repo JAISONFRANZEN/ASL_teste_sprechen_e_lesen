@@ -7,22 +7,50 @@ on:
 permissions:
   contents: write
 jobs:
-  diag:
+  gerar:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Segmentos Semana 5
+      - name: Gerar scanner semanas 1 a 3
         shell: python
         run: |
-          import re, pathlib, textwrap
-          h=pathlib.Path('scanner-semana-5.html').read_text()
-          def show(label,i,a,b):
-              print('\n##',label,i)
-              for line in textwrap.wrap(h[max(0,i-a):i+b],150): print(line)
-          show('collector',h.find('75109568'),700,900)
-          show('webhook',h.find('sendBeacon'),1100,500)
-          show('cta',h.find('gravacoes-desafio'),800,500)
-          for mm in re.finditer(r'placeholder:"([^"]+)"',h): print('PLACEHOLDER',mm.group(1))
-          for mm in re.finditer(r'localStorage\.(?:getItem|setItem)\(([^)]{0,80})\)',h): print('LS',mm.group(0)[:120])
-          i=h.find('voce@email.com')
-          show('captura',i,1600,900)
+          import re, json, urllib.request, pathlib, textwrap
+          def fetch(u):
+              req=urllib.request.Request(u,headers={'User-Agent':'Mozilla/5.0'})
+              with urllib.request.urlopen(req,timeout=30) as r: return r.read().decode('utf-8','ignore')
+          def embedded(h):
+              j=h.find('"',h.find('HTML='))
+              return json.JSONDecoder().raw_decode(h[j:])[0]
+          modelo=pathlib.Path('scanner-semana-5.html').read_text()
+          form_url=re.search(r'https://docs\.google\.com/forms/d/e/[^\"]+/formResponse',modelo).group(0)
+          wi=modelo.rfind('<script>',0,modelo.find('webhook.smart'))
+          webhook=modelo[wi:modelo.find('</script>',wi)+9]
+          print('FORM',form_url)
+          print('WEBHOOK_LEN',len(webhook))
+          for n in (1,2,3):
+              h=embedded(fetch(f'https://matheusscharf.com/revisao-daslw-semana-{n}'))
+              orig=len(h); ids=len(re.findall(r'id:"s[ab]',h))
+              print('\nSEMANA',n,'len',orig,'ids',ids,'entry',h.count('entry.'),'75109568',h.count('75109568'),'iniciar',h.count('Iniciar meu Scanner'),'placeholders',re.findall(r'placeholder:"([^"]+)"',h))
+              i=h.find('nota_geral')
+              if i>=0:
+                  print('COLETOR_CTX')
+                  for line in textwrap.wrap(h[max(0,i-900):i+500],150): print(line)
+              h=h.replace('https://matheusscharf.com/pne-insc','https://alemaosemlacunas.com.br/gravacoes-desafio')
+              h=re.sub(r'[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]','',h)
+              if form_url not in h:
+                  cands=[m for m in re.finditer(r'([A-Za-z_$][\w$]*)=""',h) if '75109568' in h[m.start():m.start()+3000]]
+                  print('CANDIDATOS_URL_COLETOR',[c.group(0) for c in cands])
+                  if cands:
+                      c=cands[-1]; h=h[:c.start()]+c.group(1)+'="'+form_url+'"'+h[c.end():]
+              wh=webhook.replace('Semana 5',f'Semana {n}').replace('scanner-semana-5',f'scanner-semana-{n}')
+              if 'webhook.smart' not in h:
+                  h=h.replace('</body>',wh+'</body>',1)
+              pathlib.Path(f'scanner-semana-{n}.html').write_text(h)
+              print('GERADO',n,len(h),'ids',len(re.findall(r'id:"s[ab]',h)),'webhook',h.count('webhook.smart'),'form',h.count('formResponse'),'cta',h.count('gravacoes-desafio'),'emojis',len(re.findall(r'[\U0001F000-\U0001FAFF]',h)),'interesse',f'Alemão Sem Lacunas - Revisão Semana {n}' in h)
+      - name: Commitar arquivos gerados
+        run: |
+          git config user.name "Migração Muse"
+          git config user.email "migracao@alemaosemlacunas.com.br"
+          git add scanner-semana-1.html scanner-semana-2.html scanner-semana-3.html
+          git commit -m "Migração Semanas 1-3: scanner no padrão da Semana 5" || echo "sem alterações"
+          git push
