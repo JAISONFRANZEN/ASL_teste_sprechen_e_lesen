@@ -1,0 +1,31 @@
+name: Migracao semanas
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/migracao-semanas.yml'
+permissions:
+  contents: write
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Diagnosticar origens
+        shell: python
+        run: |
+          import re, urllib.request
+          urls=[f'https://matheusscharf.com/revisao-daslw-semana-{n}' for n in (1,2,3)]+['https://alemaosemlacunas.com.br/revisao-daslw-semana-4','https://alemaosemlacunas.com.br/revisao-daslw-semana-5']
+          for u in urls:
+              req=urllib.request.Request(u,headers={'User-Agent':'Mozilla/5.0'})
+              try:
+                  with urllib.request.urlopen(req,timeout=30) as r:
+                      h=r.read().decode('utf-8','ignore'); print('\n==',u,r.status,len(h),r.geturl())
+              except Exception as e:
+                  print('\n==',u,'ERRO',e); continue
+              found=sorted(set(re.findall(r'https?://[^\s"\'<>\\]+',h)))
+              for x in found:
+                  if any(k in x.lower() for k in ('scanner','semana','github','raw','html')): print('URL',x[:300])
+              for m in ('scanner-semana','raw.githubusercontent','Buchstabensalat','webhook.smart','1bYfIVPH','entry.','fetch(','srcdoc','iframe'):
+                  i=h.find(m)
+                  if i>=0: print('MARK',m,repr(h[max(0,i-250):i+450]))
